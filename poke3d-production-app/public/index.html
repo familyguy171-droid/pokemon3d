@@ -1,0 +1,109 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<title>Poké3D Production</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.134/examples/js/exporters/GLTFExporter.js"></script>
+<style>
+body{background:#111;color:white;font-family:sans-serif;text-align:center}
+button,input{margin:5px;padding:8px;border-radius:6px;border:none}
+button{background:#e60000;color:white;font-weight:bold}
+canvas{display:block;margin:auto}
+</style>
+</head>
+<body>
+
+<h2>Poké3D Production</h2>
+
+<input id="email" placeholder="Email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="signup()">Signup</button>
+<button onclick="login()">Login</button>
+
+<br><br>
+<input type="file" id="front">
+<input type="file" id="back">
+<button onclick="upload()">Upload Card</button>
+<button onclick="exportGLB()">Export GLB</button>
+
+<script>
+let token=null, scene, card;
+
+async function signup(){
+let r=await fetch('/signup',{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify({email:email.value,password:password.value})});
+alert("Check console for verification token");
+console.log(await r.json());
+}
+
+async function login(){
+let r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify({email:email.value,password:password.value})});
+let data=await r.json();
+token=data.token;
+alert("Logged in");
+}
+
+async function upload(){
+let form=new FormData();
+form.append("front",front.files[0]);
+form.append("back",back.files[0]);
+await fetch('/upload-card',{method:'POST',headers:{Authorization:"Bearer "+token},body:form});
+alert("Uploaded");
+create3D(URL.createObjectURL(front.files[0]),URL.createObjectURL(back.files[0]));
+}
+
+function create3D(f,b){
+scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(50,window.innerWidth/window.innerHeight,0.1,100);
+camera.position.z=5;
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const geo=new THREE.BoxGeometry(2.5,3.5,0.1);
+const loader=new THREE.TextureLoader();
+
+const holoMaterial=new THREE.ShaderMaterial({
+uniforms:{texture1:{value:loader.load(f)}},
+vertexShader:`varying vec2 vUv;
+void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+fragmentShader:`uniform sampler2D texture1;
+varying vec2 vUv;
+void main(){
+vec4 tex=texture2D(texture1,vUv);
+float shine=sin(vUv.y*50.0)*0.1;
+gl_FragColor=vec4(tex.rgb+shine,tex.a);
+}`
+});
+
+const mats=[
+new THREE.MeshBasicMaterial({color:0x333333}),
+new THREE.MeshBasicMaterial({color:0x333333}),
+new THREE.MeshBasicMaterial({color:0x222222}),
+new THREE.MeshBasicMaterial({color:0x222222}),
+holoMaterial,
+new THREE.MeshBasicMaterial({map:loader.load(b)})
+];
+
+card=new THREE.Mesh(geo,mats);
+scene.add(card);
+function animate(){requestAnimationFrame(animate);renderer.render(scene,camera);}
+animate();
+}
+
+function exportGLB(){
+const exporter=new THREE.GLTFExporter();
+exporter.parse(card,function(gltf){
+const blob=new Blob([JSON.stringify(gltf)],{type:'application/json'});
+const a=document.createElement('a');
+a.href=URL.createObjectURL(blob);
+a.download="card.glb";
+a.click();
+});
+}
+</script>
+
+</body>
+</html>
